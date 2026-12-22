@@ -1,0 +1,123 @@
+# Builds the Windows version from source. Pull requests only check that it builds.
+# Running it by hand from the Actions tab also publishes a GitHub release.
+name: Windows build
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag, for example v1.0.0
+        required: true
+        default: v1.0.0
+
+permissions:
+  contents: read
+
+env:
+  RAYLIB: raylib-5.5_win64_mingw-w64
+  PACKAGE: Pong-Windows
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download raylib
+        run: |
+          curl -fsSLO "https://github.com/raysan5/raylib/releases/download/5.5/$RAYLIB.zip"
+          7z x "$RAYLIB.zip" -o"$(cygpath -w "$RUNNER_TEMP")" > /dev/null
+
+      - name: Compile
+        run: |
+          RL="$(cygpath -m "$RUNNER_TEMP")/$RAYLIB"
+          mkdir -p "$PACKAGE"
+          OUT="$PWD/$PACKAGE/Pong.exe"
+          cd "."
+          g++ -std=c++14 -O2 main.cpp -o "$OUT" -I"$RL/include" -L"$RL/lib" -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows
+
+      - name: Add the files the game needs
+        run: |
+          cp LICENSE.txt "$PACKAGE/"
+          cp "$RUNNER_TEMP/$RAYLIB/LICENSE" "$PACKAGE/raylib-LICENSE.txt"
+          cat > "$PACKAGE/README.txt" <<'EOF'
+          PONG
+
+          Run Pong.exe. Move your paddle with Up and Down. Esc closes the game.
+
+          https://github.com/MahmoudNagiubX/Pong-Game
+          EOF
+
+      - name: Start the game and check that it keeps running
+        shell: pwsh
+        run: |
+          # The runner has no graphics card, so a copy of the game uses Mesa's software renderer.
+          $mesa = "24.3.4"
+          curl.exe -fsSLo mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$mesa/mesa3d-$mesa-release-mingw.7z"
+          7z x mesa.7z -omesa | Out-Null
+          Copy-Item $env:PACKAGE smoke -Recurse
+          Copy-Item mesa/x64/*.dll smoke
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $game = Start-Process "smoke/Pong.exe" -WorkingDirectory smoke -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $shot = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          $shot.Save("$PWD/screen.png")
+          if ($game.HasExited) { throw "The game closed with code $($game.ExitCode)" }
+          Stop-Process -Id $game.Id
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: screen.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pong-Windows
+          path: Pong-Windows
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version
+        run: '[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pong-Windows
+          path: Pong-Windows
+
+      - name: Publish
+        run: |
+          zip -qr "Pong-Windows-$VERSION.zip" Pong-Windows
+          cat > notes.md <<'EOF'
+          The first packaged version of Pong: you against the computer, for 64-bit Windows.
+
+          ### Play it
+
+          1. Download the ZIP file below.
+          2. Extract the whole ZIP.
+          3. Run `Pong.exe`.
+
+          Windows may show a warning the first time, because the file is not signed.
+
+          | Key | Action |
+          | :--- | :--- |
+          | `Up` / `Down` | Move your paddle |
+          | `Esc` | Close the game |
+          EOF
+          gh release create "$VERSION" "Pong-Windows-$VERSION.zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Pong $VERSION" --notes-file notes.md
