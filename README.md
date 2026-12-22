@@ -32,7 +32,15 @@ A small Pong game I wrote to learn how a game loop, movement and collisions work
 
 ## Getting started
 
-You need a C++ compiler and [raylib](https://www.raylib.com/). It builds and runs with raylib 5.0.
+### Play on Windows
+
+1. Download the ZIP from the [latest release](https://github.com/MahmoudNagiubX/Pong-Game/releases/latest).
+2. Extract the whole ZIP.
+3. Run `Pong.exe`.
+
+### Build from source
+
+You need a C++ compiler and [raylib](https://www.raylib.com/). It builds with raylib 5.0 and 5.5.
 
 ```bash
 git clone https://github.com/MahmoudNagiubX/Pong-Game.git
