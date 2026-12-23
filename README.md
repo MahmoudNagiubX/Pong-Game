@@ -22,6 +22,13 @@
 
 A small Pong game I wrote to learn how a game loop, movement and collisions work. The computer follows the ball with its own paddle. Miss the ball and the other side scores.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/animated/rally-dark.svg" />
+    <img src="docs/animated/rally-light.svg" alt="A ball bounces between two paddles." width="100%" />
+  </picture>
+</p>
+
 ## Controls
 
 | Key | Action |
